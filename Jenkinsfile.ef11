@@ -17,7 +17,7 @@ pipeline {
         }
         stage('Dependency-Check') {
             steps {
-                dependencyCheck additionalArguments: '--scan ./venv --format JSON --format HTML --format XML', odcInstallation: 'DC-12', nvdCredentialsId: 'nvd-api-key'
+                dependencyCheck additionalArguments: '--scan ./venv --format JSON --format HTML --format XML --enableExperimental', odcInstallation: 'DC-12', nvdCredentialsId: 'nvd-api-key'
                 dependencyCheckPublisher pattern: 'dependency-check-report.xml'
             }
         }
