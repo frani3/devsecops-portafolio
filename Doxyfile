@@ -1,0 +1,14 @@
+# Doxyfile configuration for Doxygen
+PROJECT_NAME           = "Ejemplo Python Flask"
+OUTPUT_DIRECTORY       = "docs"
+RECURSIVE              = YES
+GENERATE_LATEX         = NO
+
+PROJECT_NUMBER         = "$(GIT_COMMIT)"
+INPUT                  = .
+FILE_PATTERNS          = *.py
+EXCLUDE_PATTERNS       = */venv/* */docs/*
+OPTIMIZE_OUTPUT_JAVA   = YES
+EXTRACT_ALL            = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_LOGFILE           = doxygen_warnings.log

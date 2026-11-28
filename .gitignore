@@ -1,0 +1,5 @@
+venv/
+app.log
+doxygen_warnings.log
+dependency-check-report.*
+.scannerwork/

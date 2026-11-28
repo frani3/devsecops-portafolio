@@ -1,0 +1,49 @@
+pipeline {
+    agent any
+    stages {
+        stage('Build') {
+            steps {
+                sh 'python3 -m venv venv'
+                sh '. venv/bin/activate && pip install -r requirements.txt'
+            }
+        }
+        stage('Test') {
+            steps {
+                sh '. venv/bin/activate && python -m pytest -v'
+            }
+        }
+        stage('Generate Documentation') {
+            steps {
+                sh 'doxygen Doxyfile'
+                sh 'echo "Advertencias de documentacion: $(cat doxygen_warnings.log 2>/dev/null | wc -l)"'
+                archiveArtifacts artifacts: 'docs/html/**', fingerprint: true
+            }
+        }
+        stage('Version Control') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'github-creds', usernameVariable: 'GIT_USER', passwordVariable: 'GIT_TOKEN')]) {
+                    sh '''
+                        git config user.name "jenkins"
+                        git config user.email "jenkins@localhost"
+                        git add docs
+                        git diff --cached --quiet || git commit -m "docs: actualizar documentacion (build ${BUILD_NUMBER}) [skip ci]"
+                        git push https://${GIT_USER}:${GIT_TOKEN}@github.com/frani3/devsecops-portafolio.git HEAD:main
+                    '''
+                }
+            }
+        }
+        stage('Deploy') {
+            steps {
+                sh 'pkill -f "python app.py" || true'
+                sh """. venv/bin/activate
+                      JENKINS_NODE_COOKIE=dontKillMe nohup python app.py > app.log 2>&1 &
+                      sleep 5
+                      curl -s "http://localhost:5000/hello?name=TEST" """
+            }
+        }
+    }
+    post {
+        success { echo 'Documentacion generada y versionada correctamente.' }
+        failure { echo 'ALERTA: fallo el pipeline de documentacion. Revisar el Console Output.' }
+    }
+}
