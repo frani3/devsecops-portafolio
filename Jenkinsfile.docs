@@ -43,7 +43,11 @@ pipeline {
         }
     }
     post {
-        success { echo 'Documentacion generada y versionada correctamente.' }
-        failure { echo 'ALERTA: fallo el pipeline de documentacion. Revisar el Console Output.' }
+        success {
+            mail to: 'francisca.barrera@duoc.local', subject: "OK: documentacion generada (${env.JOB_NAME} #${env.BUILD_NUMBER})", body: "La documentacion se genero y se versiono correctamente. Detalle: ${env.BUILD_URL}"
+        }
+        failure {
+            mail to: 'francisca.barrera@duoc.local', subject: "ALERTA: fallo ${env.JOB_NAME} #${env.BUILD_NUMBER}", body: "Fallo el pipeline de documentacion. Revisar el Console Output: ${env.BUILD_URL}console"
+        }
     }
 }

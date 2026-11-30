@@ -1,5 +1,6 @@
 pipeline {
     agent any
+    options { timeout(time: 40, unit: 'MINUTES') }
     environment {
         SCANNER_HOME = tool 'SonarScanner'
     }
@@ -15,24 +16,6 @@ pipeline {
                 sh '. venv/bin/activate && python -m pytest -v'
             }
         }
-        stage('Dependency-Check') {
-            steps {
-                dependencyCheck additionalArguments: '--scan ./venv --format JSON --format HTML --format XML --enableExperimental', odcInstallation: 'DC-12', nvdCredentialsId: 'nvd-api-key'
-                dependencyCheckPublisher pattern: 'dependency-check-report.xml'
-            }
-        }
-        stage('SonarQube Analysis') {
-            steps {
-                withSonarQubeEnv('sonarqube') {
-                    sh '''${SCANNER_HOME}/bin/sonar-scanner \
-                        -Dsonar.projectKey=devsecops-portafolio \
-                        -Dsonar.sources=. \
-                        -Dsonar.exclusions=venv/**,dependency-check-report.* \
-                        -Dsonar.dependencyCheck.jsonReportPath=dependency-check-report.json \
-                        -Dsonar.dependencyCheck.htmlReportPath=dependency-check-report.html'''
-                }
-            }
-        }
         stage('Deploy') {
             steps {
                 sh 'pkill -f "python app.py" || true'
@@ -41,6 +24,47 @@ pipeline {
                       sleep 5
                       curl -s "http://localhost:5000/hello?name=TEST" """
             }
+        }
+        stage('Security Test') {
+            steps {
+                dependencyCheck additionalArguments: '--scan ./venv --format JSON --format HTML --format XML --enableExperimental', odcInstallation: 'DC-12', nvdCredentialsId: 'nvd-api-key'
+                dependencyCheckPublisher pattern: 'dependency-check-report.xml'
+                sh '. venv/bin/activate && pip install pip-audit && (pip-audit -r requirements.txt | tee pip-audit-report.txt || true)'
+                sh '''
+                    ZAP=http://zap:8090
+                    TARGET="http://jenkins:5000/hello?name=test"
+                    for i in $(seq 1 30); do curl -s $ZAP/JSON/core/view/version/ > /dev/null && break; sleep 5; done
+                    curl -s "$ZAP/JSON/spider/action/scan/?url=$TARGET" > /dev/null
+                    sleep 15
+                    ID=$(curl -s "$ZAP/JSON/ascan/action/scan/?url=$TARGET&recurse=true" | grep -o '"scan":"[0-9]*"' | grep -o '[0-9]*')
+                    echo "Escaneo activo de ZAP, id: $ID"
+                    while [ "$(curl -s "$ZAP/JSON/ascan/view/status/?scanId=$ID" | grep -o '"status":"[0-9]*"' | grep -o '[0-9]*')" != "100" ]; do sleep 5; done
+                    curl -s "$ZAP/OTHER/core/other/htmlreport/" -o zap-report.html
+                    echo "Resumen de alertas de ZAP:"
+                    curl -s "$ZAP/JSON/alert/view/alertsSummary/?baseurl=http://jenkins:5000" | tee zap-summary.json
+                '''
+                archiveArtifacts artifacts: 'zap-report.html, pip-audit-report.txt, dependency-check-report.html', allowEmptyArchive: true
+            }
+        }
+        stage('Analyze') {
+            steps {
+                withSonarQubeEnv('sonarqube') {
+                    sh """${SCANNER_HOME}/bin/sonar-scanner \\
+                      -Dsonar.projectKey=devsecops-portafolio \\
+                      -Dsonar.sources=. \\
+                      '-Dsonar.exclusions=**/venv/**,docs/**,.scannerwork/**' \\
+                      -Dsonar.dependencyCheck.jsonReportPath=dependency-check-report.json \\
+                      -Dsonar.dependencyCheck.htmlReportPath=dependency-check-report.html"""
+                }
+            }
+        }
+    }
+    post {
+        success {
+            mail to: 'francisca.barrera@duoc.local', subject: "OK: ${env.JOB_NAME} #${env.BUILD_NUMBER}", body: "El pipeline termino correctamente. Detalle: ${env.BUILD_URL}"
+        }
+        failure {
+            mail to: 'francisca.barrera@duoc.local', subject: "ALERTA: fallo ${env.JOB_NAME} #${env.BUILD_NUMBER}", body: "El pipeline fallo. Revisar el Console Output: ${env.BUILD_URL}console"
         }
     }
 }
